@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>轻轨穿山城 🚃</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0015;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  }
+  #gameWrapper {
+    position: relative;
+    width: 480px;
+    height: 720px;
+  }
+  canvas {
+    display: block;
+    border: 2px solid #ff00ff44;
+    box-shadow: 0 0 40px #ff00ff55, 0 0 80px #00ffff33;
+    border-radius: 8px;
+  }
+
+  /* ── HUD ── */
+  #ui {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 14px 20px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .ui-box {
+    background: rgba(0,0,0,0.6);
+    border: 1px solid #ff00ff88;
+    border-radius: 8px;
+    padding: 6px 14px;
+    color: #fff;
+    font-size: 15px;
+    text-shadow: 0 0 8px #ff00ff;
+  }
+  .ui-score { color: #ffee00; text-shadow: 0 0 8px #ffee00; }
+
+  /* ── 开始/结束 overlay ── */
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    z-index: 20;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  /* 霓虹标题 */
+  .neon-title {
+    font-size: 42px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: #fff;
+    text-shadow:
+      0 0 7px #fff,
+      0 0 14px #fff,
+      0 0 21px #ff00ff,
+      0 0 42px #ff00ff,
+      0 0 82px #ff00ff,
+      0 0 92px #ff00ff;
+    animation: neonFlicker 3s infinite alternate;
+    margin-bottom: 6px;
+  }
+  @keyframes neonFlicker {
+    0%,19%,21%,23%,25%,54%,56%,100% {
+      text-shadow:
+        0 0 7px #fff,
+        0 0 14px #fff,
+        0 0 21px #ff00ff,
+        0 0 42px #ff00ff,
+        0 0 82px #ff00ff,
+        0 0 92px #ff00ff;
+    }
+    20%,24%,55% {
+      text-shadow: none;
+      color: #ff00ff88;
+    }
+  }
+  .neon-sub {
+    font-size: 14px;
+    color: #00ffff;
+    text-shadow: 0 0 8px #00ffff, 0 0 20px #00ffff;
+    margin-bottom: 6px;
+    letter-spacing: 2px;
+  }
+  .neon-rules {
+    font-size: 13px;
+    color: #ffcc44;
+    text-shadow: 0 0 6px #ffcc44;
+    margin-bottom: 4px;
+  }
+  .neon-danger {
+    font-size: 13px;
+    color: #ff5555;
+    text-shadow: 0 0 6px #ff5555;
+    margin-bottom: 28px;
+  }
+  .final-score {
+    font-size: 28px;
+    color: #ffee00;
+    text-shadow: 0 0 16px #ffee00, 0 0 32px #ffaa00;
+    margin-bottom: 18px;
+  }
+  .final-msg {
+    font-size: 16px;
+    color: #00ffff;
+    text-shadow: 0 0 10px #00ffff;
+    margin-bottom: 22px;
+  }
+
+  /* 霓虹按钮 */
+  #startBtn {
+    position: relative;
+    background: transparent;
+    color: #fff;
+    border: 3px solid #ff00ff;
+    padding: 14px 52px;
+    font-size: 22px;
+    font-weight: 900;
+    border-radius: 40px;
+    cursor: pointer;
+    letter-spacing: 4px;
+    text-shadow: 0 0 8px #ff00ff, 0 0 16px #ff00ff;
+    box-shadow:
+      0 0 12px #ff00ff,
+      0 0 24px #ff00ff,
+      inset 0 0 12px rgba(255,0,255,0.15);
+    transition: all 0.15s;
+    animation: btnPulse 2s ease-in-out infinite;
+    overflow: hidden;
+  }
+  #startBtn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,0,255,0.12), rgba(0,255,255,0.08));
+    border-radius: 40px;
+  }
+  #startBtn:hover {
+    transform: scale(1.07);
+    box-shadow: 0 0 24px #ff00ff, 0 0 48px #ff00ff, inset 0 0 20px rgba(255,0,255,0.3);
+    text-shadow: 0 0 12px #fff, 0 0 24px #ff00ff, 0 0 40px #ff00ff;
+  }
+  @keyframes btnPulse {
+    0%,100% { box-shadow: 0 0 12px #ff00ff, 0 0 24px #ff00ff, inset 0 0 12px rgba(255,0,255,0.15); }
+    50% { box-shadow: 0 0 20px #ff00ff, 0 0 40px #ff00ff, 0 0 60px #ff00ff88, inset 0 0 20px rgba(255,0,255,0.25); }
+  }
+
+  /* 底部提示 */
+  #tips {
+    position: absolute;
+    bottom: 16px;
+    left: 0; right: 0;
+    text-align: center;
+    color: #ffffff55;
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* 重庆方言弹窗 */
+  #dialect {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -160%) scale(0.6);
+    background: rgba(0,0,0,0.85);
+    border: 2px solid #ff00ff;
+    border-radius: 20px;
+    padding: 10px 22px;
+    color: #fff;
+    font-size: 20px;
+    font-weight: bold;
+    text-shadow: 0 0 10px #ff00ff;
+    box-shadow: 0 0 20px #ff00ff88;
+    pointer-events: none;
+    z-index: 30;
+    opacity: 0;
+    transition: opacity 0.12s, transform 0.18s;
+    white-space: nowrap;
+  }
+  #dialect.show {
+    opacity: 1;
+    transform: translate(-50%, -180%) scale(1);
+  }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="canvas" width="480" height="720"></canvas>
+
+  <!-- HUD -->
+  <div id="ui">
+    <div class="ui-box ui-score">🏆 <span id="scoreDisplay">0</span></div>
+    <div class="ui-box">❤️ <span id="livesDisplay">3</span></div>
+    <div class="ui-box">🚀 Lv.<span id="levelDisplay">1</span></div>
+  </div>
+
+  <!-- 开始/结束 覆盖层 -->
+  <div id="overlay">
+    <div class="neon-title" id="overlayTitle">轻轨穿山城</div>
+    <div class="neon-sub">🚃 穿越霓虹山城，收集山城美食！</div>
+    <div class="neon-rules">🍲 火锅 +15 &nbsp;|&nbsp; 🍜 小面 +10 &nbsp;|&nbsp; 🌶️ 酸辣粉 +10</div>
+    <div class="neon-danger">🚧 施工路障 −20分 &amp; 扣一条命</div>
+    <div id="finalScore" class="final-score" style="display:none"></div>
+    <div id="finalMsg" class="final-msg" style="display:none"></div>
+    <button id="startBtn">开整！</button>
+    <div style="color:#aaaaaa;font-size:12px;margin-top:20px;">← → 方向键 / A D 键 控制移动</div>
+  </div>
+
+  <!-- 重庆方言弹窗 -->
+  <div id="dialect"></div>
+
+  <div id="tips">移动端可左右滑动屏幕控制</div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+// ─── 重庆方言 ────────────────────────────────────────────────────────────────
+const DIALECTS = [
+  '安逸惨了！', '要得！', '巴适得板！',
+  '雄起！', '硬是安逸！', '巴适！', '莫得问题！'
+];
+let dialectTimer = null;
+const dialectEl = document.getElementById('dialect');
+
+function showDialect(x, y) {
+  const text = DIALECTS[Math.floor(Math.random() * DIALECTS.length)];
+  dialectEl.textContent = text;
+  // 定位到碰撞点附近，限制在画布内
+  const px = Math.max(60, Math.min(W - 60, x));
+  const py = Math.max(80, Math.min(H - 80, y));
+  dialectEl.style.left = px + 'px';
+  dialectEl.style.top = py + 'px';
+  dialectEl.classList.add('show');
+  clearTimeout(dialectTimer);
+  dialectTimer = setTimeout(() => dialectEl.classList.remove('show'), 1000);
+}
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let score = 0, lives = 3, level = 1, gameRunning = false;
+let trainX = W / 2, trainY = H - 90;
+const TRAIN_W = 90, TRAIN_H = 52;
+const TRAIN_SPEED = 7;
+let keys = {};
+let items = [];
+let particles = [];
+let bgStars = [];
+let buildings = [];
+let frameCount = 0;
+
+// ─── DOM refs ────────────────────────────────────────────────────────────────
+const scoreDisplay = document.getElementById('scoreDisplay');
+const livesDisplay = document.getElementById('livesDisplay');
+const levelDisplay = document.getElementById('levelDisplay');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const finalScoreEl = document.getElementById('finalScore');
+const finalMsgEl = document.getElementById('finalMsg');
+const overlayTitle = document.getElementById('overlayTitle');
+
+// ─── 动态速度计算（随分数平滑加速）────────────────────────────────────────────
+function getItemSpeed() {
+  // 基础速度 2.5，每 50 分 +0.6，上限 10
+  const base = 2.5 + Math.floor(score / 50) * 0.6;
+  return Math.min(10, base) + Math.random() * 1.2;
+}
+function getSpawnInterval() {
+  // 初始 85 帧，每 60 分减 6，最快 30 帧
+  return Math.max(30, 85 - Math.floor(score / 60) * 6);
+}
+
+// ─── Init BG ─────────────────────────────────────────────────────────────────
+function initBG() {
+  bgStars = [];
+  for (let i = 0; i < 130; i++) {
+    bgStars.push({
+      x: Math.random() * W,
+      y: Math.random() * H * 0.65,
+      r: Math.random() * 1.6 + 0.3,
+      alpha: Math.random(),
+      speed: Math.random() * 0.015 + 0.004
+    });
+  }
+  buildings = [];
+  const palette = [
+    ['#1a0030','#ff00cc','#cc00ff'],
+    ['#001530','#00ccff','#0066ff'],
+    ['#0d0020','#ff6600','#ffcc00'],
+    ['#0a001a','#ff0099','#cc0066'],
+    ['#001020','#00ffcc','#00aaff'],
+  ];
+  let x = 0;
+  while (x < W + 60) {
+    const w = 30 + Math.random() * 50;
+    const h = 80 + Math.random() * 220;
+    const p = palette[Math.floor(Math.random() * palette.length)];
+    buildings.push({ x, y: H - 80 - h, w, h,
+      color: p[0], glowA: p[1], glowB: p[2],
+      windows: generateWindows(x, H - 80 - h, w, h)
+    });
+    x += w + Math.random() * 8;
+  }
+}
+
+function generateWindows(bx, by, bw, bh) {
+  const wins = [];
+  const cols = Math.max(1, Math.floor(bw / 12));
+  const rows = Math.max(1, Math.floor(bh / 16));
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (Math.random() > 0.35) {
+        wins.push({
+          x: bx + 4 + c * (bw - 8) / cols,
+          y: by + r * bh / (rows + 1) - 4,
+          on: Math.random() > 0.3,
+          color: Math.random() > 0.5 ? '#ffdd88' : '#88ddff'
+        });
+      }
+    }
+  }
+  return wins;
+}
+
+// ─── 开始画面 Canvas 背景（带霓虹装饰线）────────────────────────────────────
+function drawStartBG() {
+  // Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#030008');
+  sky.addColorStop(0.45, '#0d0030');
+  sky.addColorStop(0.75, '#1a0040');
+  sky.addColorStop(1, '#0d001a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Mountains
+  ctx.fillStyle = '#080018';
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.55); ctx.lineTo(60, H * 0.3); ctx.lineTo(130, H * 0.42);
+  ctx.lineTo(200, H * 0.22); ctx.lineTo(280, H * 0.38); ctx.lineTo(350, H * 0.18);
+  ctx.lineTo(430, H * 0.32); ctx.lineTo(W, H * 0.28); ctx.lineTo(W, H * 0.7); ctx.lineTo(0, H * 0.7);
+  ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = '#100028';
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.65); ctx.lineTo(80, H * 0.45); ctx.lineTo(160, H * 0.55);
+  ctx.lineTo(240, H * 0.38); ctx.lineTo(320, H * 0.52); ctx.lineTo(400, H * 0.42);
+  ctx.lineTo(W, H * 0.50); ctx.lineTo(W, H * 0.75); ctx.lineTo(0, H * 0.75);
+  ctx.closePath(); ctx.fill();
+
+  // Stars
+  bgStars.forEach(s => {
+    ctx.save();
+    ctx.globalAlpha = s.alpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // Moon
+  const mg = ctx.createRadialGradient(60, 60, 5, 60, 60, 30);
+  mg.addColorStop(0, '#fffff0'); mg.addColorStop(0.5, '#ffeecc'); mg.addColorStop(1, 'rgba(255,220,150,0)');
+  ctx.fillStyle = mg;
+  ctx.beginPath(); ctx.arc(60, 60, 30, 0, Math.PI * 2); ctx.fill();
+
+  // Buildings (simplified for start screen)
+  buildings.forEach(b => {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = b.glowA;
+    ctx.lineWidth = 1.2;
+    ctx.shadowColor = b.glowA; ctx.shadowBlur = 6;
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+    ctx.shadowBlur = 0;
+    b.windows.forEach(w => {
+      if (w.on) {
+        ctx.fillStyle = w.color; ctx.shadowColor = w.color; ctx.shadowBlur = 3;
+        ctx.fillRect(w.x, w.y, 6, 5); ctx.shadowBlur = 0;
+      }
+    });
+  });
+
+  // Ground
+  const gg = ctx.createLinearGradient(0, H - 90, 0, H);
+  gg.addColorStop(0, '#1a003a'); gg.addColorStop(1, '#0a0018');
+  ctx.fillStyle = gg; ctx.fillRect(0, H - 90, W, 90);
+
+  // Rails
+  for (let tx = 0; tx < W; tx += 30) { ctx.fillStyle = '#3a1a6a'; ctx.fillRect(tx, H - 75, 20, 5); }
+  ['#cc44ff','#cc44ff'].forEach((c, i) => {
+    ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.shadowColor = c; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.moveTo(0, H - 72 + i * 12); ctx.lineTo(W, H - 72 + i * 12); ctx.stroke();
+    ctx.shadowBlur = 0;
+  });
+  ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 1.5; ctx.shadowColor = '#ff00ff'; ctx.shadowBlur = 15;
+  ctx.beginPath(); ctx.moveTo(0, H - 88); ctx.lineTo(W, H - 88); ctx.stroke(); ctx.shadowBlur = 0;
+
+  // 霓虹装饰横线
+  const t = Date.now() / 1000;
+  [[W * 0.15, H * 0.82, W * 0.42, '#ff00ff'], [W * 0.58, H * 0.78, W * 0.28, '#00ffff'],
+   [W * 0.05, H * 0.88, W * 0.35, '#ffcc00'], [W * 0.62, H * 0.86, W * 0.32, '#ff6600']
+  ].forEach(([x, y, len, color], i) => {
+    const alpha = 0.4 + 0.4 * Math.sin(t * 1.5 + i);
+    ctx.save(); ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.shadowColor = color; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+    ctx.restore();
+  });
+
+  // Vignette
+  const vig = ctx.createRadialGradient(W/2, H/2, H*0.25, W/2, H/2, H*0.9);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,20,0.6)');
+  ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+}
+
+// ─── Draw BG (gameplay) ───────────────────────────────────────────────────────
+function drawBackground() {
+  const sky = ctx.createLinearGradient(0, 0, 0, H * 0.7);
+  sky.addColorStop(0, '#050010'); sky.addColorStop(0.4, '#0d0030');
+  sky.addColorStop(0.7, '#1a0040'); sky.addColorStop(1, '#0d001a');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#0a0020';
+  ctx.beginPath();
+  ctx.moveTo(0,H*0.55);ctx.lineTo(60,H*0.3);ctx.lineTo(130,H*0.42);ctx.lineTo(200,H*0.22);
+  ctx.lineTo(280,H*0.38);ctx.lineTo(350,H*0.18);ctx.lineTo(430,H*0.32);ctx.lineTo(W,H*0.28);
+  ctx.lineTo(W,H*0.7);ctx.lineTo(0,H*0.7);ctx.closePath();ctx.fill();
+
+  ctx.fillStyle = '#12003a';
+  ctx.beginPath();
+  ctx.moveTo(0,H*0.65);ctx.lineTo(80,H*0.45);ctx.lineTo(160,H*0.55);ctx.lineTo(240,H*0.38);
+  ctx.lineTo(320,H*0.52);ctx.lineTo(400,H*0.42);ctx.lineTo(W,H*0.50);
+  ctx.lineTo(W,H*0.75);ctx.lineTo(0,H*0.75);ctx.closePath();ctx.fill();
+
+  bgStars.forEach(s => {
+    s.alpha += s.speed * (Math.random() > 0.5 ? 1 : -1);
+    s.alpha = Math.max(0.1, Math.min(1, s.alpha));
+    ctx.save(); ctx.globalAlpha = s.alpha;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  });
+
+  const moonGrad = ctx.createRadialGradient(60,60,5,60,60,30);
+  moonGrad.addColorStop(0,'#fffff0');moonGrad.addColorStop(0.5,'#ffeecc');moonGrad.addColorStop(1,'rgba(255,220,150,0)');
+  ctx.fillStyle = moonGrad; ctx.beginPath(); ctx.arc(60,60,30,0,Math.PI*2); ctx.fill();
+
+  buildings.forEach(b => {
+    const grad = ctx.createLinearGradient(b.x,b.y,b.x+b.w,b.y);
+    grad.addColorStop(0,b.glowA+'33');grad.addColorStop(0.5,b.glowB+'22');grad.addColorStop(1,b.glowA+'33');
+    ctx.fillStyle = grad; ctx.fillRect(b.x-4,b.y-4,b.w+8,b.h+8);
+    ctx.fillStyle = b.color; ctx.fillRect(b.x,b.y,b.w,b.h);
+    ctx.strokeStyle = b.glowA; ctx.lineWidth = 1.5;
+    ctx.shadowColor = b.glowA; ctx.shadowBlur = 8;
+    ctx.strokeRect(b.x,b.y,b.w,b.h); ctx.shadowBlur = 0;
+    b.windows.forEach(w => {
+      if (w.on) {
+        ctx.fillStyle = w.color; ctx.shadowColor = w.color; ctx.shadowBlur = 4;
+        ctx.fillRect(w.x,w.y,6,5); ctx.shadowBlur = 0;
+      }
+    });
+  });
+
+  const groundGrad = ctx.createLinearGradient(0,H-90,0,H);
+  groundGrad.addColorStop(0,'#1a003a');groundGrad.addColorStop(1,'#0a0018');
+  ctx.fillStyle = groundGrad; ctx.fillRect(0,H-90,W,90);
+  for (let tx=0;tx<W;tx+=30){ctx.fillStyle='#3a1a6a';ctx.fillRect(tx,H-75,20,5);}
+  ctx.strokeStyle='#cc44ff';ctx.lineWidth=2;ctx.shadowColor='#cc44ff';ctx.shadowBlur=10;
+  ctx.beginPath();ctx.moveTo(0,H-72);ctx.lineTo(W,H-72);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,H-60);ctx.lineTo(W,H-60);ctx.stroke();
+  ctx.shadowBlur=0;
+  ctx.strokeStyle='#ff00ff';ctx.lineWidth=1.5;ctx.shadowColor='#ff00ff';ctx.shadowBlur=15;
+  ctx.beginPath();ctx.moveTo(0,H-88);ctx.lineTo(W,H-88);ctx.stroke();ctx.shadowBlur=0;
+}
+
+// ─── Draw Train ───────────────────────────────────────────────────────────────
+function drawTrain(x, y) {
+  const tx = x - TRAIN_W / 2;
+  const ty = y - TRAIN_H;
+  ctx.save();
+  ctx.shadowColor = '#00ffff'; ctx.shadowBlur = 24;
+  const bodyGrad = ctx.createLinearGradient(tx,ty,tx,ty+TRAIN_H);
+  bodyGrad.addColorStop(0,'#00eeee');bodyGrad.addColorStop(0.4,'#0088cc');bodyGrad.addColorStop(1,'#003366');
+  ctx.fillStyle = bodyGrad; roundRect(tx,ty+8,TRAIN_W,TRAIN_H-8,10); ctx.fill();
+  ctx.fillStyle='#00dddd';ctx.shadowColor='#00ffff';ctx.shadowBlur=18;
+  ctx.beginPath();ctx.moveTo(tx+TRAIN_W-2,ty+10);ctx.lineTo(tx+TRAIN_W+14,ty+TRAIN_H*0.45);ctx.lineTo(tx+TRAIN_W-2,ty+TRAIN_H-2);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#004488';
+  ctx.beginPath();ctx.moveTo(tx+2,ty+10);ctx.lineTo(tx-8,ty+TRAIN_H*0.45);ctx.lineTo(tx+2,ty+TRAIN_H-2);ctx.closePath();ctx.fill();
+  ctx.shadowBlur=0;
+  const winColors=['#aaffff','#88eeff','#ccffff'];
+  for(let i=0;i<3;i++){
+    const wx=tx+10+i*24,wy=ty+14;
+    ctx.fillStyle=winColors[i%3];ctx.shadowColor='#ffffff';ctx.shadowBlur=6;
+    roundRect(wx,wy,18,14,4);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.4)';ctx.fillRect(wx+2,wy+2,5,4);ctx.shadowBlur=0;
+  }
+  ctx.strokeStyle='#ff00ff';ctx.lineWidth=2;ctx.shadowColor='#ff00ff';ctx.shadowBlur=10;
+  ctx.beginPath();ctx.moveTo(tx+4,ty+TRAIN_H*0.7);ctx.lineTo(tx+TRAIN_W-4,ty+TRAIN_H*0.7);ctx.stroke();ctx.shadowBlur=0;
+  [tx+14,tx+TRAIN_W-18].forEach(wx=>{
+    ctx.fillStyle='#334';ctx.beginPath();ctx.arc(wx,ty+TRAIN_H,8,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#8888ff';ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle='#aaaaff';ctx.beginPath();ctx.arc(wx,ty+TRAIN_H,3,0,Math.PI*2);ctx.fill();
+  });
+  ctx.strokeStyle='#ffff00';ctx.lineWidth=1.5;ctx.shadowColor='#ffff00';ctx.shadowBlur=8;
+  ctx.beginPath();ctx.moveTo(tx+TRAIN_W*0.4,ty+8);ctx.lineTo(tx+TRAIN_W*0.35,ty-12);ctx.lineTo(tx+TRAIN_W*0.55,ty-12);ctx.lineTo(tx+TRAIN_W*0.5,ty+8);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(tx+TRAIN_W*0.3,ty-12);ctx.lineTo(tx+TRAIN_W*0.6,ty-12);ctx.stroke();
+  ctx.shadowBlur=0;
+  ctx.restore();
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
+}
+
+// ─── Items ───────────────────────────────────────────────────────────────────
+const ITEM_TYPES = [
+  { type:'hotpot', emoji:'🍲', points:+15, color:'#ff4400', glow:'#ff8800' },
+  { type:'noodle', emoji:'🍜', points:+10, color:'#ffaa00', glow:'#ffdd44' },
+  { type:'suanla', emoji:'🌶️', points:+10, color:'#ff2244', glow:'#ff5566' },
+  { type:'barrier',emoji:'🚧', points:-20, color:'#ff6600', glow:'#ffaa00' },
+];
+
+function spawnItem() {
+  const weights=[3,3,3,2];
+  const total=weights.reduce((a,b)=>a+b,0);
+  let rand=Math.random()*total, idx=0;
+  for(let i=0;i<weights.length;i++){rand-=weights[i];if(rand<=0){idx=i;break;}}
+  const template=ITEM_TYPES[idx];
+  items.push({
+    ...template,
+    x: 30+Math.random()*(W-60),
+    y: -30,
+    speed: getItemSpeed(),
+    rot: 0,
+    rotSpeed: (Math.random()-0.5)*0.08,
+    size: 34,
+    hit: false
+  });
+}
+
+function drawItem(item){
+  ctx.save();ctx.translate(item.x,item.y);ctx.rotate(item.rot);
+  ctx.shadowColor=item.glow;ctx.shadowBlur=20;
+  ctx.fillStyle=item.color+'55';ctx.beginPath();ctx.arc(0,0,item.size*0.6,0,Math.PI*2);ctx.fill();
+  ctx.font=`${item.size}px serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(item.emoji,0,2);
+  if(item.type==='barrier'){
+    ctx.strokeStyle='#ff6600';ctx.lineWidth=2;ctx.shadowColor='#ff6600';ctx.shadowBlur=16;
+    ctx.beginPath();ctx.arc(0,0,item.size*0.62,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle='#ff0000';ctx.lineWidth=3;ctx.shadowColor='#ff0000';ctx.shadowBlur=10;
+    const d=item.size*0.38;
+    ctx.beginPath();ctx.moveTo(-d,-d);ctx.lineTo(d,d);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(d,-d);ctx.lineTo(-d,d);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ─── Particles ────────────────────────────────────────────────────────────────
+function spawnParticles(x,y,color,count=14){
+  for(let i=0;i<count;i++){
+    const angle=(Math.PI*2*i)/count+Math.random()*0.5;
+    const speed=2+Math.random()*4;
+    particles.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-2,alpha:1,color,r:3+Math.random()*4,life:1});
+  }
+}
+function spawnScoreText(x,y,text,color){
+  particles.push({x,y,vx:0,vy:-2.5,alpha:1,color,text,isText:true,life:1,r:0});
+}
+function updateParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.1;p.life-=0.025;p.alpha=Math.max(0,p.life);
+    if(p.life<=0){particles.splice(i,1);continue;}
+    ctx.save();ctx.globalAlpha=p.alpha;
+    if(p.isText){
+      ctx.fillStyle=p.color;ctx.font='bold 22px Microsoft YaHei';ctx.textAlign='center';
+      ctx.shadowColor=p.color;ctx.shadowBlur=10;ctx.fillText(p.text,p.x,p.y);
+    } else {
+      ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ─── Collision ────────────────────────────────────────────────────────────────
+function checkCollision(item){
+  const tx=trainX-TRAIN_W/2+8,ty=trainY-TRAIN_H+4,tw=TRAIN_W-14,th=TRAIN_H-6,r=item.size*0.55;
+  return item.x+r>tx&&item.x-r<tx+tw&&item.y+r>ty&&item.y-r<ty+th;
+}
+
+// ─── Update HUD ───────────────────────────────────────────────────────────────
+function updateHUD(){
+  scoreDisplay.textContent=score;
+  livesDisplay.textContent=lives;
+  levelDisplay.textContent=level;
+}
+
+// ─── Game Loop ────────────────────────────────────────────────────────────────
+let lastTime=0;
+let startScreenAnim=null;
+
+function gameLoop(ts){
+  if(!gameRunning)return;
+  const dt=Math.min((ts-lastTime)/16.67,3);
+  lastTime=ts;
+  frameCount++;
+
+  drawBackground();
+
+  if(keys['ArrowLeft']||keys['a']||keys['A'])
+    trainX=Math.max(TRAIN_W/2+5,trainX-TRAIN_SPEED*dt);
+  if(keys['ArrowRight']||keys['d']||keys['D'])
+    trainX=Math.min(W-TRAIN_W/2-5,trainX+TRAIN_SPEED*dt);
+
+  if(frameCount%getSpawnInterval()===0)spawnItem();
+
+  for(let i=items.length-1;i>=0;i--){
+    const item=items[i];
+    item.y+=item.speed*dt;
+    item.rot+=item.rotSpeed*dt;
+    if(checkCollision(item)&&!item.hit){
+      item.hit=true;
+      const pts=item.points;
+      score=Math.max(0,score+pts);
+      if(pts>0){
+        spawnParticles(item.x,item.y,item.glow,16);
+        spawnScoreText(item.x,item.y-20,`+${pts}`,'#ffee00');
+        showDialect(item.x,item.y);          // ← 重庆方言
+      } else {
+        spawnParticles(item.x,item.y,'#ff3300',20);
+        spawnScoreText(item.x,item.y-20,`${pts}`,'#ff4444');
+        lives--;
+        updateHUD();
+        if(lives<=0){items.splice(i,1);endGame();return;}
+      }
+      items.splice(i,1);
+      // 每 50 分升一级
+      level=Math.floor(score/50)+1;
+      updateHUD();
+      continue;
+    }
+    if(item.y>H+40){items.splice(i,1);continue;}
+    drawItem(item);
+  }
+
+  drawTrain(trainX,trainY);
+  updateParticles();
+
+  // vignette
+  const vig=ctx.createRadialGradient(W/2,H/2,H*0.3,W/2,H/2,H*0.9);
+  vig.addColorStop(0,'rgba(0,0,0,0)');vig.addColorStop(1,'rgba(0,0,40,0.35)');
+  ctx.fillStyle=vig;ctx.fillRect(0,0,W,H);
+
+  requestAnimationFrame(gameLoop);
+}
+
+// ─── 开始画面动画 ─────────────────────────────────────────────────────────────
+function startScreenLoop(){
+  drawStartBG();
+  startScreenAnim = requestAnimationFrame(startScreenLoop);
+}
+
+// ─── Start / End ──────────────────────────────────────────────────────────────
+function startGame(){
+  cancelAnimationFrame(startScreenAnim);
+  score=0;lives=3;level=1;
+  trainX=W/2;trainY=H-90;
+  items=[];particles=[];
+  frameCount=0;
+  initBG();updateHUD();
+  overlay.style.display='none';
+  dialectEl.classList.remove('show');
+  gameRunning=true;
+  lastTime=performance.now();
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame(){
+  gameRunning=false;
+
+  const msgs=[
+    {min:150,txt:'🎉 安逸惨了！重庆之王！'},
+    {min:100,txt:'👍 巴适得板！'},
+    {min:60, txt:'😄 要得！越来越好了！'},
+    {min:0,  txt:'😅 加把劲，重庆人不怕！'},
+  ];
+  const msg=msgs.find(m=>score>=m.min);
+
+  overlayTitle.textContent='游戏结束';
+  finalScoreEl.textContent=`最终得分：${score} 分`;
+  finalScoreEl.style.display='block';
+  finalMsgEl.textContent=msg.txt;
+  finalMsgEl.style.display='block';
+  startBtn.textContent='再整一局！';
+  overlay.style.display='flex';
+
+  // 重新跑开始画面动画作为结束画面背景
+  startScreenLoop();
+}
+
+startBtn.addEventListener('click',startGame);
+
+// ─── Keyboard ─────────────────────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  keys[e.key]=true;
+  if(['ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();
+});
+document.addEventListener('keyup',e=>{keys[e.key]=false;});
+
+// ─── Touch ────────────────────────────────────────────────────────────────────
+let touchStartX=0;
+canvas.addEventListener('touchstart',e=>{touchStartX=e.touches[0].clientX;},{passive:true});
+canvas.addEventListener('touchmove',e=>{
+  const dx=e.touches[0].clientX-touchStartX;
+  if(Math.abs(dx)>10){keys['ArrowLeft']=dx<0;keys['ArrowRight']=dx>0;}
+  touchStartX=e.touches[0].clientX;
+},{passive:true});
+canvas.addEventListener('touchend',()=>{keys['ArrowLeft']=false;keys['ArrowRight']=false;});
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+initBG();
+startScreenLoop();   // 启动开始画面动画
+</script>
+</body>
+</html>
